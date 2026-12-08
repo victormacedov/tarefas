@@ -1,0 +1,8 @@
+node_modules/
+.env.local
+.env
+.vercel/
+.data/
+*.log
+.DS_Store
+tarefas-backup.json

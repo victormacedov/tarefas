@@ -1,0 +1,21 @@
+{
+  "name": "tarefas",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplicativo de tarefas com contas, anotações, clima e MongoDB.",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env.local server/dev.js",
+    "start": "node --env-file-if-exists=.env.local server/dev.js",
+    "seed": "node --env-file-if-exists=.env.local scripts/seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "mongodb": "^6.12.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
