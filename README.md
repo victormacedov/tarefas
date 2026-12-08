@@ -103,8 +103,9 @@ O navegador pede a localização apenas quando você ativa o clima (ou quando a 
 ## Estrutura
 
 ```
-app.js                entry Express detectado pela Vercel (rotas da API)
+app.js                aplicação Express (rotas da API)
 public/               frontend (index.html, styles.css, app.js)
+public/index.js       entrypoint que a Vercel detecta (reexporta app.js)
 server/auth.js        sessão e senhas
 server/db.js          MongoDB e armazenamento local de desenvolvimento
 server/validation.js  validação e limites
