@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import cookieParser from 'cookie-parser';
-import { getStore, toPublicUser } from './db.js';
+import { getStore, toPublicUser } from './server/db.js';
 import {
   clearSessionCookie,
   hashPassword,
   sessionFromRequest,
   setSessionCookie,
   verifyPassword,
-} from './auth.js';
+} from './server/auth.js';
 import {
   LIMITS,
   ValidationError,
@@ -17,7 +17,7 @@ import {
   validateName,
   validatePassword,
   validateUsername,
-} from './validation.js';
+} from './server/validation.js';
 
 const app = express();
 app.disable('x-powered-by');

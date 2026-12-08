@@ -5,7 +5,7 @@ Aplicativo de tarefas de página única, em português: título, data, horário,
 ## Stack
 
 - **Frontend:** HTML, CSS e JavaScript puro em `public/`
-- **API:** Express em `server/`, publicada como função serverless em `api/[...path].js`
+- **API:** Express em `app.js` (entry na raiz) usando os módulos de `server/`, publicado como uma única função serverless na Vercel
 - **Banco:** MongoDB Atlas (plano gratuito M0)
 - **Hospedagem:** Vercel (plano Hobby)
 
@@ -103,9 +103,8 @@ O navegador pede a localização apenas quando você ativa o clima (ou quando a 
 ## Estrutura
 
 ```
-api/[...path].js      entrada serverless da Vercel
+app.js                entry Express detectado pela Vercel (rotas da API)
 public/               frontend (index.html, styles.css, app.js)
-server/app.js         rotas da API
 server/auth.js        sessão e senhas
 server/db.js          MongoDB e armazenamento local de desenvolvimento
 server/validation.js  validação e limites
