@@ -132,7 +132,7 @@ app.get(
       }
     }
 
-    res.json({ ok: true, storage, database: 'ok' });
+    res.json({ ok: true, storage, database: 'ok', commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null });
   })
 );
 
@@ -366,6 +366,10 @@ app.post(
     res.json(result);
   })
 );
+
+app.get('/', (req, res) => {
+  res.redirect(302, '/index.html');
+});
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Rota não encontrada.' });

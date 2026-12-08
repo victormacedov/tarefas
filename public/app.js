@@ -1,6 +1,12 @@
 (() => {
   'use strict';
 
+  // A Vercel entrega a página em /index.html quando a raiz não é resolvida
+  // automaticamente; normalizamos a barra de endereços de volta para "/".
+  if (location.pathname === '/index.html') {
+    history.replaceState(null, '', '/' + location.search + location.hash);
+  }
+
   /* ---------------------------------------------------------
      Constantes e utilitários
   --------------------------------------------------------- */
