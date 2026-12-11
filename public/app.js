@@ -19,7 +19,6 @@
 
   const ICONS = {
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
-    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -45,7 +44,7 @@
   };
 
   const EMPTY_STATES = {
-    all: ['Nenhuma tarefa ainda.', 'Adicione a primeira acima para começar.'],
+    all: ['Nenhuma tarefa ainda.', 'Digite o título acima e pressione Enter. As anotações são opcionais.'],
     today: ['Nada para hoje.', 'Você não tem tarefas agendadas para hoje.'],
     upcoming: ['Nada à frente.', 'Você não tem tarefas futuras.'],
     done: ['Nada concluído ainda.', 'As tarefas concluídas aparecem aqui.'],
@@ -131,6 +130,8 @@
     title: document.getElementById('task-title'),
     date: document.getElementById('task-date'),
     time: document.getElementById('task-time'),
+    notes: document.getElementById('task-notes'),
+    dateChips: [...document.querySelectorAll('[data-date-chip]')],
     addBtn: document.querySelector('.btn-add'),
     filters: document.getElementById('filters'),
     list: document.getElementById('task-list'),
@@ -168,7 +169,6 @@
     tasks: [],
     filter: 'all',
     editingId: null,
-    openNotes: new Set(),
     authTab: 'login',
     weather: null,
     weatherDenied: false,
@@ -177,7 +177,6 @@
   let toastTimer = null;
   let weatherTimer = null;
   let unauthorizedShown = false;
-  const noteTimers = new Map();
 
   /* ---------------------------------------------------------
      API
@@ -356,20 +355,13 @@
 
     const overdue = !task.done && isOverdue(task);
     const hasNotes = task.notes.trim().length > 0;
-    const notesOpen = state.openNotes.has(task.id);
-    const timeText = task.time || (overdue ? 'Atrasada' : '');
+    const timeText = task.time;
     const dateChip = state.filter === 'done' && task.date
       ? `<span class="task-date">${chipDate(task.date)}</span>`
       : '';
 
-    const preview = hasNotes && !notesOpen
-      ? `<p class="notes-preview" title="Ver anotações">${escapeHtml(task.notes.trim().split(/\r?\n/)[0])}</p>`
-      : '';
-
-    const notes = notesOpen
-      ? `<div class="task-notes">
-           <textarea data-notes placeholder="Escreva suas anotações..." aria-label="Anotações da tarefa" maxlength="5000">${escapeHtml(task.notes)}</textarea>
-         </div>`
+    const preview = hasNotes
+      ? `<p class="notes-preview" title="Editar tarefa">${escapeHtml(task.notes.trim())}</p>`
       : '';
 
     return `
@@ -390,20 +382,13 @@
             <div class="task-meta">
               ${dateChip}
               ${timeText ? `<span class="task-time${overdue ? ' is-overdue' : ''}">${escapeHtml(timeText)}</span>` : ''}
+              ${overdue ? '<span class="task-late">Atrasada</span>' : ''}
               <button class="icon-btn edit-btn" type="button" title="Editar tarefa" aria-label="Editar tarefa">${ICONS.pencil}</button>
-              <button
-                class="icon-btn note-btn${hasNotes ? ' has-notes' : ''}"
-                type="button"
-                title="${notesOpen ? 'Fechar anotações' : 'Anotações'}"
-                aria-label="${notesOpen ? 'Fechar anotações' : 'Abrir anotações'}"
-                aria-expanded="${notesOpen}"
-              >${ICONS.note}</button>
               <button class="icon-btn delete-btn" type="button" title="Excluir tarefa" aria-label="Excluir tarefa">${ICONS.trash}</button>
             </div>
           </div>
 
           ${preview}
-          ${notes}
         </div>
       </article>
     `;
@@ -422,6 +407,14 @@
             aria-label="Título da tarefa"
             maxlength="160"
           >
+
+          <textarea
+            class="notes-input edit-notes"
+            data-edit-notes
+            placeholder="Anotações da tarefa…"
+            aria-label="Anotações da tarefa"
+            maxlength="5000"
+          >${escapeHtml(task.notes)}</textarea>
 
           <div class="edit-row">
             <label class="field" title="Data">
@@ -485,8 +478,28 @@
   /* ---------------------------------------------------------
      Renderização
   --------------------------------------------------------- */
+  function updateFilterCounts() {
+    const today = todayKey();
+    const counts = {
+      all: state.tasks.length,
+      today: state.tasks.filter((task) => task.date === today).length,
+      upcoming: state.tasks.filter(
+        (task) => !task.done && Boolean(task.date) && task.date > today
+      ).length,
+      done: state.tasks.filter((task) => task.done).length,
+    };
+
+    document.querySelectorAll('[data-count]').forEach((element) => {
+      const value = counts[element.dataset.count] || 0;
+      element.textContent = value ? String(value) : '';
+      element.hidden = value === 0;
+    });
+  }
+
   function render() {
     if (!state.user) return;
+
+    updateFilterCounts();
 
     const visible = state.tasks.filter(matchesFilter);
 
@@ -535,8 +548,9 @@
     const pending = total - done;
 
     els.footer.hidden = total === 0;
-    els.count.textContent = `${pending} pendente${pending === 1 ? '' : 's'} · ${done} concluída${done === 1 ? '' : 's'}`;
-    els.progress.style.width = total ? `${(done / total) * 100}%` : '0%';
+    const percent = total ? Math.round((done / total) * 100) : 0;
+    els.count.textContent = `${pending} pendente${pending === 1 ? '' : 's'} · ${done} concluída${done === 1 ? '' : 's'} · ${percent}%`;
+    els.progress.style.width = total ? `${percent}%` : '0%';
     els.clearDone.hidden = done === 0;
   }
 
@@ -615,7 +629,6 @@
     state.weather = null;
     state.weatherDenied = false;
     state.editingId = null;
-    state.openNotes.clear();
     els.appView.hidden = true;
     els.authView.hidden = false;
     els.weather.hidden = true;
@@ -672,11 +685,27 @@
   /* ---------------------------------------------------------
      Ações de tarefa
   --------------------------------------------------------- */
-  async function addTask(title, date, time) {
+  function syncDateChips() {
+    els.dateChips.forEach((chip) => {
+      const target = chip.dataset.dateChip === 'tomorrow' ? addDaysKey(1) : todayKey();
+      const active = els.date.value === target;
+      chip.classList.toggle('is-active', active);
+      chip.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function growNotes() {
+    els.notes.style.height = 'auto';
+    const full = els.notes.scrollHeight;
+    els.notes.style.height = `${Math.min(full + 2, 160)}px`;
+    els.notes.style.overflowY = full > 158 ? 'auto' : 'hidden';
+  }
+
+  async function addTask(title, date, time, notes) {
     try {
       const data = await api('/tasks', {
         method: 'POST',
-        body: { title, date, time, notes: '', done: false, createdAt: Date.now() },
+        body: { title, date, time, notes, done: false, createdAt: Date.now() },
       });
       state.tasks.push(normalizeTask(data.task));
       writeCache();
@@ -719,28 +748,6 @@
     updateTask(id, { done: !task.done });
   }
 
-  function toggleNotes(id) {
-    const willOpen = !state.openNotes.has(id);
-    if (willOpen) {
-      state.openNotes.add(id);
-    } else {
-      state.openNotes.delete(id);
-    }
-    render();
-
-    if (willOpen) {
-      requestAnimationFrame(() => {
-        const textarea = els.list.querySelector(
-          `.task[data-id="${id}"] textarea[data-notes]`
-        );
-        if (textarea) {
-          textarea.focus();
-          textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-        }
-      });
-    }
-  }
-
   async function recreateTask(task) {
     try {
       return await api('/tasks', { method: 'POST', body: task });
@@ -759,10 +766,7 @@
 
     const removed = state.tasks[index];
     state.tasks.splice(index, 1);
-    state.openNotes.delete(id);
     if (state.editingId === id) state.editingId = null;
-    clearTimeout(noteTimers.get(id));
-    noteTimers.delete(id);
     writeCache();
     render();
 
@@ -794,11 +798,6 @@
     if (!removed.length) return;
 
     state.tasks = state.tasks.filter((task) => !task.done);
-    removed.forEach((task) => {
-      state.openNotes.delete(task.id);
-      clearTimeout(noteTimers.get(task.id));
-      noteTimers.delete(task.id);
-    });
     if (state.editingId && removed.some((task) => task.id === state.editingId)) {
       state.editingId = null;
     }
@@ -879,7 +878,6 @@
 
   function startEditing(id) {
     state.editingId = id;
-    state.openNotes.delete(id);
     render();
 
     requestAnimationFrame(() => {
@@ -909,53 +907,10 @@
 
     const date = form.querySelector('[data-edit-date]').value;
     const time = form.querySelector('[data-edit-time]').value;
+    const notes = form.querySelector('[data-edit-notes]').value.trim();
 
     state.editingId = null;
-    await updateTask(id, { title, date, time });
-  }
-
-  /* ---------------------------------------------------------
-     Anotações
-  --------------------------------------------------------- */
-  function queueNotesSave(id, value) {
-    const task = state.tasks.find((item) => item.id === id);
-    if (!task) return;
-
-    task.notes = value;
-    writeCache();
-
-    const card = els.list.querySelector(`.task[data-id="${id}"]`);
-    const noteButton = card?.querySelector('.note-btn');
-    if (noteButton) {
-      noteButton.classList.toggle('has-notes', value.trim().length > 0);
-    }
-
-    clearTimeout(noteTimers.get(id));
-    noteTimers.set(
-      id,
-      setTimeout(() => {
-        flushNotes(id);
-      }, 600)
-    );
-  }
-
-  async function flushNotes(id) {
-    clearTimeout(noteTimers.get(id));
-    noteTimers.delete(id);
-
-    const task = state.tasks.find((item) => item.id === id);
-    if (!task) return;
-
-    try {
-      await api(`/tasks/${encodeURIComponent(id)}`, {
-        method: 'PUT',
-        body: { notes: task.notes },
-      });
-    } catch (error) {
-      if (error.status !== 401) {
-        showToast('Não foi possível salvar as anotações.', 'OK', hideToast);
-      }
-    }
+    await updateTask(id, { title, date, time, notes });
   }
 
   /* ---------------------------------------------------------
@@ -1364,16 +1319,19 @@
 
       const date = els.date.value;
       const time = els.time.value;
+      const notes = els.notes.value.trim();
       state.editingId = null;
 
       setBusy(els.addBtn, true);
-      const added = await addTask(title, date, time);
+      const added = await addTask(title, date, time, notes);
       setBusy(els.addBtn, false);
 
       if (!added) return;
 
       els.form.reset();
       els.date.value = todayKey();
+      syncDateChips();
+      growNotes();
       syncAddButton();
       els.title.focus();
 
@@ -1385,6 +1343,39 @@
     });
 
     els.title.addEventListener('input', syncAddButton);
+
+    els.notes.addEventListener('input', growNotes);
+    window.addEventListener('resize', growNotes);
+
+    els.dateChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        els.date.value =
+          chip.dataset.dateChip === 'tomorrow' ? addDaysKey(1) : todayKey();
+        syncDateChips();
+      });
+    });
+
+    els.date.addEventListener('input', syncDateChips);
+
+    document.addEventListener('click', (event) => {
+      const field = event.target.closest('.field');
+      if (!field) return;
+      const input = field.querySelector('input');
+      if (!input) return;
+      input.focus();
+      try {
+        input.showPicker?.();
+      } catch {
+        /* seletor nativo indisponível */
+      }
+    });
+
+    els.notes.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        els.form.requestSubmit();
+      }
+    });
 
     els.filters.addEventListener('click', (event) => {
       const button = event.target.closest('.filter');
@@ -1424,8 +1415,8 @@
         return;
       }
 
-      if (event.target.closest('.note-btn') || event.target.closest('.notes-preview')) {
-        toggleNotes(id);
+      if (event.target.closest('.notes-preview')) {
+        startEditing(id);
         return;
       }
 
@@ -1447,23 +1438,16 @@
       if (event.key === 'Escape' && state.editingId) {
         event.preventDefault();
         cancelEditing();
+        return;
       }
-    });
 
-    els.list.addEventListener('input', (event) => {
-      const textarea = event.target.closest('textarea[data-notes]');
-      if (!textarea) return;
-
-      const card = textarea.closest('.task');
-      if (!card) return;
-      queueNotesSave(card.dataset.id, textarea.value);
-    });
-
-    els.list.addEventListener('focusout', (event) => {
-      const textarea = event.target.closest('textarea[data-notes]');
-      if (!textarea) return;
-      const card = textarea.closest('.task');
-      if (card) flushNotes(card.dataset.id);
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        const form = event.target.closest('[data-edit-form]');
+        if (form) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      }
     });
 
     els.clearDone.addEventListener('click', clearDone);
@@ -1632,6 +1616,8 @@
     }
 
     els.date.value = todayKey();
+    syncDateChips();
+    growNotes();
     syncAddButton();
   }
 
